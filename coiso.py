@@ -5,6 +5,8 @@ from botao import Botao
 from tecnicas import TECNICAS
 from talentos import RoletaTalentos
 from inventario import Inventario
+from inventario import carregar_itens_de_exemplo
+from mercado import Mercado
 from seitas import AbaSeitas
 from missoes import AbaMissoes
 
@@ -106,8 +108,8 @@ livraria = pygame.image.load('imagens/livraria.jpg')
 livraria = pygame.transform.scale(livraria, (LARGURA, ALTURA))
 seita = pygame.image.load('imagens/seita.jpg')
 seita = pygame.transform.scale(seita, (LARGURA, ALTURA))
-mercado = pygame.image.load('imagens/mercado.jpg')
-mercado = pygame.transform.scale(mercado, (LARGURA, ALTURA))
+fundo_mercado = pygame.image.load('imagens/mercado.jpg')
+fundo_mercado = pygame.transform.scale(fundo_mercado, (LARGURA, ALTURA))
 treino = pygame.image.load('imagens/treino.jpg')
 treino = pygame.transform.scale(treino, (LARGURA, ALTURA))
 barra_lateral = pygame.image.load("imagens/barra_lateral.png").convert_alpha()
@@ -169,18 +171,87 @@ roleta = RoletaTalentos(pygame.Rect(430, 270, 1140, 220),  # onde as cartas pass
                         pygame.Rect(500, 520, 1000, 250))  # onde aparece o resultado
 texto_titulo_talentos = fonte_chique.render("Talentos", True, MARROM)
 #cosias
-inventario = Inventario(pygame.Rect(400, 140, 1200, 800))
-aba_seitas = AbaSeitas(pygame.Rect(400, 140, 1200, 800))
+carregar_itens_de_exemplo()
+
+
+def usar_consumivel(id_item, item):
+    global fim_cooldown_pilula, fim_bonus_pilula
+    if id_item == "pilula_qi":
+        agora = pygame.time.get_ticks()
+        if agora < fim_cooldown_pilula:
+            restante = (fim_cooldown_pilula - agora + 999) // 1000
+            inventario.avisar(f"Aguarde {restante}s para usar outra pílula.")
+            return False
+        cultivo.qi += 50
+        fim_bonus_pilula = agora + 10000
+        fim_cooldown_pilula = agora + 30000
+        return True
+    return False
+
+
+fim_cooldown_pilula = 0
+fim_bonus_pilula = 0
+inventario = Inventario(pygame.Rect(400, 140, 1200, 800), ao_usar=usar_consumivel)
 aba_seitas = AbaSeitas(pygame.Rect(400, 140, 1200, 800))
 
 def obter_seita():
     return aba_seitas.seitas.get(aba_seitas.seita_atual)
 
-aba_missoes = AbaMissoes(pygame.Rect(400, 140, 1200, 800), obter_seita)
+
+def multiplicador_qi_total():
+    bonus_pct = inventario.bonus("qi_pct") + aba_seitas.bonus("qi_pct")
+    return 1 + bonus_pct / 100
+
+
+def multiplicador_qi_segundo():
+    bonus_pct = inventario.bonus("qi_segundo_pct") + aba_seitas.bonus("qi_segundo_pct")
+    if pygame.time.get_ticks() < fim_bonus_pilula:
+        bonus_pct += 10
+    return multiplicador_qi_total() * (1 + bonus_pct / 100)
+
+
+def bonus_custo_refino():
+    return inventario.bonus("custo_refino_pct") + aba_seitas.bonus("custo_refino_pct")
+
+
+def bonus_contribuicao_missao():
+    seita = aba_missoes.seita()
+    if seita is None:
+        return 0
+    lado = seita["lado"]
+    chaves = {
+        "ortodoxo": ("contribuicao_ortodoxa_pct",),
+        "nao_ortodoxo": ("contribuicao_nao_ortodoxa_pct",),
+        "demoniaco": ("contribuicao_demoniaca_pct",),
+    }
+    return inventario.bonus("contribuicao_missao_pct") + sum(
+        inventario.bonus(chave) for chave in chaves.get(lado, ())
+    )
+
+
+def qi_por_segundo():
+    return (
+        cultivo.calcula_ganho_automatico_por_segundo()
+        + inventario.bonus("qi_segundo")
+        + aba_seitas.bonus("qi_segundo")
+    ) * cultivo.multiplicador_talento() * multiplicador_qi_segundo()
+
+
+aba_missoes = AbaMissoes(
+    pygame.Rect(400, 140, 1200, 800),
+    obter_seita,
+    bonus_contribuicao=bonus_contribuicao_missao,
+    bonus_custo_rocha=lambda: aba_seitas.bonus("custo_rocha_pct"),
+)
+aba_mercado = Mercado(pygame.Rect(400, 140, 1200, 800), inventario, cultivo, aba_missoes, aba_seitas)
 while rodando:
     aba_missoes.atualizar()
     delta_segundos = relogio.tick(60) / 1000
-    cultivo.ganhar_automaticamente(delta_segundos)
+    cultivo.ganhar_automaticamente(
+        delta_segundos,
+        inventario.bonus("qi_segundo") + aba_seitas.bonus("qi_segundo"),
+        multiplicador_qi_segundo(),
+    )
     roleta.atualizar()
     resultado = roleta.coletar_resultado()
     if resultado:
@@ -215,16 +286,19 @@ while rodando:
                 # verifica o apertar do botão de Qi e Refinar
                 elif tab_jogo == 'templo':
                     if botao_cultivo.foi_clicado(evento):
-                        cultivo.cultivar()
+                        bonus_clique = inventario.bonus("qi_clique") + aba_seitas.bonus("qi_clique")
+                        cultivo.cultivar(bonus_clique, multiplicador_qi_total())
                     elif botao_refinar.foi_clicado(evento):
-                        if cultivo.refinar():
+                        if cultivo.refinar(bonus_custo_refino()):
                             mensagem_nivel = (f'Novo nível: {cultivo.nome_nivel()}')
                             fim_mensagem_nivel = pygame.time.get_ticks() + 2500
 
                 elif tab_jogo == 'talento':
                     if botao_girar.foi_clicado(evento) and not roleta.girando:
-                        if cultivo.pagar(cultivo.custo_giro_talento):
-                            roleta.girar()
+                        desconto_giro = aba_seitas.bonus("custo_giro_talento_pct")
+                        if cultivo.pagar_giro_talento(desconto_giro):
+                            bonus_sorte = inventario.bonus("sorte_pct") + aba_seitas.bonus("sorte_pct")
+                            roleta.girar(bonus_sorte)
 
                 elif tab_jogo == 'escrituras':
                     for botao in (botao_qi_ambiente,
@@ -239,6 +313,9 @@ while rodando:
 
                 elif tab_jogo == 'inventario':
                     inventario.tratar_evento(evento)
+
+                elif tab_jogo == 'mercado':
+                    aba_mercado.tratar_evento(evento)
 
                 elif tab_jogo == 'seitas':
                     aba_seitas.tratar_evento(evento)
@@ -282,7 +359,7 @@ while rodando:
             criar_borda(tela, 400, 140, 1200, 800)
             aba_seitas.desenhar(tela)
         elif tab_jogo == 'mercado':
-            tela.blit(mercado, (0, 0))
+            tela.blit(fundo_mercado, (0, 0))
         elif tab_jogo == 'missoes':
             tela.blit(treino, (0, 0))
             criar_borda(tela, 400, 140, 1200, 800)  # <- faltava
@@ -313,7 +390,7 @@ while rodando:
             texto_nivel = fonte_chique.render(f"Nível atual: {cultivo.nome_nivel()}", True, MARROM)
             tela.blit(texto_nivel, texto_nivel.get_rect(midtop=(area_nivel.centerx, area_nivel.y + 16)))
 
-            custo_proximo = cultivo.custo_proximo_nivel()
+            custo_proximo = cultivo.custo_proximo_nivel(bonus_custo_refino())
             barra_rect = pygame.Rect(area_nivel.x + 160, area_nivel.y + 76, area_nivel.width - 320, 22)
             pygame.draw.rect(tela, MARROM, barra_rect, border_radius=11)
 
@@ -349,7 +426,7 @@ while rodando:
             # 3. Painel inferior: status de Qi + botões de cultivo e refino
             criar_borda(tela, area_cultivo.x, area_cultivo.y, area_cultivo.width, area_cultivo.height)
 
-            qi_por_seg = cultivo.calcula_ganho_automatico_por_segundo() * cultivo.multiplicador_talento()
+            qi_por_seg = qi_por_segundo()
             texto_qi = fonte_chique.render(f"Qi: {cultivo.qi}", True, MARROM)
             tela.blit(texto_qi, texto_qi.get_rect(midleft=(area_cultivo.x + 40, area_cultivo.y + 42)))
 
@@ -394,14 +471,17 @@ while rodando:
             texto_qi_talento = fonte_chique_botao.render(f"Qi: {cultivo.qi}", True, MARROM)
             tela.blit(texto_qi_talento, texto_qi_talento.get_rect(midbottom=(botao_girar.rect.centerx, 794)))
 
-            botao_girar.texto = "Girando..." if roleta.girando else f"Girar ({cultivo.custo_giro_talento} Qi)"
+            custo_giro = cultivo.custo_giro_talento_com_bonus(
+                aba_seitas.bonus("custo_giro_talento_pct")
+            )
+            botao_girar.texto = "Girando..." if roleta.girando else f"Girar ({custo_giro} Qi)"
             botao_girar.desenhar(tela)
 
         # SEÇÃO DAS ESCRITURAS -----------------------------------------
         if tab_jogo == 'escrituras':
             criar_borda(tela, 400, 140, 1200, 800)
 
-            qi_por_seg = cultivo.calcula_ganho_automatico_por_segundo() * cultivo.multiplicador_talento()
+            qi_por_seg = qi_por_segundo()
             titulo_escrituras = fonte_chique.render("Escrituras", True, MARROM)
             tela.blit(titulo_escrituras, titulo_escrituras.get_rect(midleft=(435, 176)))
 
@@ -459,6 +539,10 @@ while rodando:
         if tab_jogo == 'inventario':
             criar_borda(tela, 400, 140, 1200, 800)
             inventario.desenhar(tela)
+
+        if tab_jogo == 'mercado':
+            criar_borda(tela, 400, 140, 1200, 800)
+            aba_mercado.desenhar(tela)
 
     pygame.display.flip()  # fica recarregando o frame
 pygame.quit()

@@ -1,3 +1,5 @@
+from math import ceil
+
 import pygame
 
 FONTE_CHINES = "fontes/NotoSansSC-Bold.ttf"
@@ -83,7 +85,14 @@ def formatar_tempo(segundos):
 # CLASSE PRINCIPAL
 # ---------------------------------------------------------------------
 class AbaMissoes:
-    def __init__(self, area, obter_seita, ao_concluir=None):
+    def __init__(
+        self,
+        area,
+        obter_seita,
+        ao_concluir=None,
+        bonus_contribuicao=None,
+        bonus_custo_rocha=None,
+    ):
         """
         area         : Rect do painel onde a aba é desenhada
         obter_seita  : função que devolve a seita atual ({"nome": ..., "lado": ...}) ou None
@@ -92,6 +101,8 @@ class AbaMissoes:
         self.area = area
         self._obter_seita = obter_seita
         self.ao_concluir = ao_concluir
+        self.bonus_contribuicao = bonus_contribuicao
+        self.bonus_custo_rocha = bonus_custo_rocha
 
         self.contribuicao = 0
         self.rochas_espirituais = 0
@@ -154,6 +165,10 @@ class AbaMissoes:
         id_seita = (seita.get("id") or seita["nome"]) if seita else None
         if id_seita != self._seita_anterior:           # trocou ou saiu da seita
             self.missao_ativa = None                    # cancela a missão em andamento
+            if self._seita_anterior is not None:
+                if self.contribuicao > 0:
+                    self._avisar("Sua contribuição foi perdida ao deixar a seita.")
+                self.contribuicao = 0
             self._seita_anterior = id_seita
 
         if self.missao_ativa is None:
@@ -163,16 +178,18 @@ class AbaMissoes:
             self.missao_ativa = None
             return
         if pygame.time.get_ticks() - self.inicio_missao >= missao["duracao"] * 1000:
-            self.contribuicao += missao["contribuicao"]
+            percentual = self.bonus_contribuicao() if self.bonus_contribuicao else 0
+            recompensa = round(missao["contribuicao"] * (1 + percentual / 100))
+            self.contribuicao += recompensa
             self.concluidas[missao["id"]] = self.concluidas.get(missao["id"], 0) + 1
             self.missao_ativa = None
-            self._avisar(f"Missão concluída! +{missao['contribuicao']} de contribuição")
+            self._avisar(f"Missão concluída! +{recompensa} de contribuição")
             if self.ao_concluir:
-                self.ao_concluir(missao, missao["contribuicao"])
+                self.ao_concluir(missao, recompensa)
 
     def trocar(self, rochas):
         """Troca contribuição por 'rochas' rochas espirituais. Devolve True se conseguiu."""
-        custo = rochas * CONTRIB_POR_ROCHA
+        custo = rochas * self.custo_contribuicao_por_rocha()
         if rochas <= 0 or self.contribuicao < custo:
             return False
         self.contribuicao -= custo
@@ -181,10 +198,14 @@ class AbaMissoes:
 
     def trocar_tudo(self):
         """Troca toda a contribuição possível. Devolve quantas rochas ganhou."""
-        rochas = self.contribuicao // CONTRIB_POR_ROCHA
+        rochas = self.contribuicao // self.custo_contribuicao_por_rocha()
         if rochas > 0 and self.trocar(rochas):
             return rochas
         return 0
+
+    def custo_contribuicao_por_rocha(self):
+        desconto_pct = self.bonus_custo_rocha() if self.bonus_custo_rocha else 0
+        return max(1, ceil(CONTRIB_POR_ROCHA * (1 + desconto_pct / 100)))
 
     def gastar_rochas(self, quantidade):
         """Para uso futuro (lojas etc.). Devolve False, sem gastar, se não houver o bastante."""
@@ -315,6 +336,14 @@ class AbaMissoes:
             rect = self.rects_cartas[i]
             tela.blit(self.cartas[missao["id"]], rect.topleft)
             pygame.draw.rect(tela, cor, rect, 2, border_radius=10)
+            percentual = self.bonus_contribuicao() if self.bonus_contribuicao else 0
+            recompensa = round(missao["contribuicao"] * (1 + percentual / 100))
+            recompensa_img = self.f_recompensa.render(
+                f"+{recompensa} Contribuição", True, OURO_VIVO
+            )
+            area_recompensa = pygame.Rect(rect.x + 480, rect.y + 38, 250, 34)
+            pygame.draw.rect(tela, FUNDO_CARTA, area_recompensa)
+            tela.blit(recompensa_img, (rect.x + 490, rect.y + 44))
 
             ativa = missao["id"] == self.missao_ativa
             if ativa:
@@ -362,15 +391,16 @@ class AbaMissoes:
         tela.blit(num2, num2.get_rect(midtop=(r.centerx, r.y + 196)))
 
         y = r.y + 268
-        for linha in quebrar_texto(f"{CONTRIB_POR_ROCHA} de contribuição = 1 rocha espiritual", self.f_texto, r.width - 50):
+        custo_rocha = self.custo_contribuicao_por_rocha()
+        for linha in quebrar_texto(f"{custo_rocha} de contribuição = 1 rocha espiritual", self.f_texto, r.width - 50):
             img = self.f_texto.render(linha, True, TEXTO_SUAVE)
             tela.blit(img, img.get_rect(midtop=(r.centerx, y)))
             y += 22
 
         # botões de troca
-        tudo = self.contribuicao // CONTRIB_POR_ROCHA
-        opcoes = (("1", "Trocar 1 rocha", self.contribuicao >= CONTRIB_POR_ROCHA),
-                  ("5", "Trocar 5 rochas", self.contribuicao >= 5 * CONTRIB_POR_ROCHA),
+        tudo = self.contribuicao // custo_rocha
+        opcoes = (("1", "Trocar 1 rocha", self.contribuicao >= custo_rocha),
+                  ("5", "Trocar 5 rochas", self.contribuicao >= 5 * custo_rocha),
                   ("tudo", f"Trocar tudo ({tudo})", tudo > 0))
         for chave, texto, ligado in opcoes:
             self._desenhar_botao(tela, self.rects_troca[chave], texto, ligado, mouse)

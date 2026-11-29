@@ -54,6 +54,10 @@ NOMES_BONUS = {
     "qi_segundo_pct":   ("Qi por segundo", True),
     "custo_refino_pct": ("Custo de refino", True),
     "sorte_pct":        ("Sorte", True),
+    "contribuicao_ortodoxa_pct":     ("Contribuição em missões ortodoxas", True),
+    "contribuicao_nao_ortodoxa_pct": ("Contribuição em missões não ortodoxas", True),
+    "contribuicao_demoniaca_pct":    ("Contribuição em missões demoníacas", True),
+    "contribuicao_missao_pct":       ("Contribuição em todas as missões", True),
 }
 
 TIPOS = ("equipamento", "consumivel", "material")
@@ -77,7 +81,8 @@ ITENS = {}
 
 
 def registrar_item(id_item, nome, tipo="material", slot=None, raridade="Comum",
-                   descricao="", bonus=None, chines="", imagem=None, max_pilha=None):
+                   descricao="", bonus=None, chines="", imagem=None, max_pilha=None,
+                   nome_chines="", efeitos_condicionais=None):
     """Cadastra um item.
     tipo      : "equipamento", "consumivel" ou "material"
     slot      : (só equipamento) chave de SLOTS_EQUIPAMENTO onde ele é equipado
@@ -103,7 +108,9 @@ def registrar_item(id_item, nome, tipo="material", slot=None, raridade="Comum",
         "raridade": raridade,
         "descricao": descricao,
         "bonus": dict(bonus or {}),
+        "efeitos_condicionais": [dict(efeito) for efeito in (efeitos_condicionais or [])],
         "chines": chines,
+        "nome_chines": nome_chines or chines,
         "imagem": imagem,
         "max_pilha": max_pilha,
     }
@@ -113,17 +120,69 @@ def carregar_itens_de_exemplo():
     """Só para testar a interface. Chame uma vez e depois apague a chamada."""
     registrar_item("espada_ferro", "Espada de Ferro Espiritual", tipo="equipamento", slot="arma",
                    raridade="Comum", chines="剑", bonus={"qi_clique": 1},
-                   descricao="Uma espada simples, ainda impregnada de Qi.")
+                   nome_chines="灵铁剑", descricao="Uma espada simples, ainda impregnada de Qi.")
     registrar_item("tunica_taoista", "Túnica Taoísta", tipo="equipamento", slot="armadura",
                    raridade="Raro", chines="袍", bonus={"qi_segundo_pct": 5},
-                   descricao="Tecida com fios de seda espiritual.")
+                   nome_chines="道袍", descricao="Tecida com fios de seda espiritual.")
     registrar_item("pingente_jade", "Pingente de Jade", tipo="equipamento", slot="pingente",
-                   raridade="Lendário", chines="玉", bonus={"custo_refino_pct": -5, "sorte_pct": 3},
-                   descricao="Dizem que pertenceu a um imortal.")
+                   raridade="Lendário", chines="玉", bonus={"qi_pct": 5},
+                   nome_chines="玉佩", descricao="Dizem que pertenceu a um imortal.")
+    registrar_item("bota_nuvem", "Botas Passo de Nuvem", tipo="equipamento", slot="botas",
+                   raridade="Incomum", chines="靴", bonus={"qi_segundo_pct": 1},
+                   nome_chines="踏云靴", descricao="Leves como névoa, aceleram o cultivo.")
+    registrar_item("anel_reuniao_qi", "Anel de Reunião de Qi", tipo="equipamento", slot="anel",
+                   raridade="Raro", chines="戒", bonus={"qi_segundo_pct": 8},
+                   nome_chines="聚气戒", descricao="Reúne Qi espiritual ao redor do cultivador.")
+    registrar_item("talisma_reuniao_espiritual", "Talismã de Reunião Espiritual",
+                   tipo="equipamento", slot="talisma", raridade="Incomum", chines="符",
+                   bonus={"qi_clique": 2}, nome_chines="聚灵符",
+                   descricao="Um selo que fortalece cada ciclo de cultivo.")
+    registrar_item("coroa_nuvem_azul", "Coroa da Nuvem Azul", tipo="equipamento", slot="coroa",
+                   raridade="Raro", chines="冠", bonus={"qi_segundo_pct": 6},
+                   nome_chines="青云冠", descricao="Uma coroa que atrai energia celeste.")
+    registrar_item("tesouro_jade", "Tesouro de Jade Espiritual", tipo="equipamento", slot="tesouro",
+                   raridade="Lendário", chines="宝", bonus={"qi_pct": 10},
+                   nome_chines="灵玉宝", descricao="Um tesouro antigo que amplifica o Qi recebido.")
     registrar_item("pilula_qi", "Pílula de Qi", tipo="consumivel", raridade="Incomum", chines="丹",
-                   max_pilha=20, descricao="Restaura uma pequena quantidade de Qi.")
-    registrar_item("erva_espiritual", "Erva Espiritual", tipo="material", chines="草",
+                   max_pilha=20, nome_chines="聚气丹",
+                   descricao="Restaura 50 Qi e aumenta em 10% o Qi/s por 10 segundos. Recarga: 30 segundos.")
+    registrar_item("erva_espiritual", "Erva Espiritual", tipo="material", chines="草", nome_chines="灵草",
                    descricao="Ingrediente comum de alquimia.")
+    registrar_item(
+        "fangtian_huaji", "Fangtian Huaji", tipo="equipamento", slot="arma",
+        raridade="Lendário", chines="戟", nome_chines="方天画戟",
+        descricao="Alabarda Celestial, subtraída de um poderoso guerreiro",
+        bonus={"contribuicao_nao_ortodoxa_pct": 250},
+    )
+    registrar_item(
+        "espelho_bagua", "Espelho Bagua", tipo="equipamento", slot="talisma",
+        raridade="Comum", chines="镜", nome_chines="八卦镜",
+        descricao="Usado por sacerdotes taoístas, afasta espíritos fracos",
+        bonus={"contribuicao_ortodoxa_pct": 20},
+    )
+    registrar_item(
+        "sino_captura_almas", "Sino Captura-Almas", tipo="equipamento", slot="talisma",
+        raridade="Raro", chines="铃", nome_chines="摄魂铃",
+        descricao="Sino capaz de hipnotizar alvos e capturar espíritos.",
+        bonus={"contribuicao_demoniaca_pct": 120},
+    )
+    registrar_item(
+        "armadura_cem_batalhas", "Armadura de Cem Batalhas",
+        tipo="equipamento", slot="armadura", raridade="Raro", chines="甲",
+        nome_chines="百战甲",
+        descricao="Forjada usando metal retirado de armas de inúmeros campos de batalha",
+        bonus={"contribuicao_missao_pct": 80},
+    )
+    registrar_item(
+        "caldeirao_velho", "Caldeirão Velho", tipo="equipamento", slot="talisma",
+        raridade="Incomum", chines="鼎", nome_chines="古丹炉",
+        descricao="Caldeirao antiquado, usado para refino de ervas e medicamentos",
+        efeitos_condicionais=[{
+            "requer_item": "erva_espiritual",
+            "quantidade": 3,
+            "bonus": {"custo_refino_pct": -10},
+        }],
+    )
 
 
 def quebrar_texto(texto, fonte, largura_max):
@@ -144,6 +203,15 @@ def formatar_bonus(chave, valor):
     nome, percentual = NOMES_BONUS.get(chave, (chave, False))
     numero = f"{valor:+g}".replace(".", ",")
     return f"{numero}{'%' if percentual else ''} {nome}"
+
+
+def formatar_efeito_condicional(efeito):
+    requisito = ITENS[efeito["requer_item"]]["nome"]
+    quantidade = efeito["quantidade"]
+    bonus = ", ".join(
+        formatar_bonus(chave, valor) for chave, valor in efeito["bonus"].items()
+    )
+    return f"Com {quantidade}x {requisito}: {bonus}"
 
 
 # ---------------------------------------------------------------------
@@ -198,6 +266,10 @@ class Inventario:
         Devolve quantas unidades NÃO couberam: 0 = tudo guardado."""
         if id_item not in ITENS:
             raise KeyError(f"Item '{id_item}' não foi registrado. Use registrar_item() antes.")
+        if ITENS[id_item]["tipo"] == "equipamento" and (
+            quantidade > 1 or self.tem(id_item) or id_item in self.equipado.values()
+        ):
+            return quantidade
         maximo = ITENS[id_item]["max_pilha"]
         restante = quantidade
 
@@ -244,6 +316,8 @@ class Inventario:
         item = ITENS[slot[0]]
         if item["tipo"] != "equipamento":
             return False
+        if slot[0] in self.equipado.values():
+            return False
         antigo = self.equipado[item["slot"]]
         self.equipado[item["slot"]] = slot[0]
         self.mochila[indice] = [antigo, 1] if antigo else None
@@ -254,8 +328,13 @@ class Inventario:
         id_item = self.equipado[chave_slot]
         if id_item is None:
             return False
-        if self.adicionar(id_item, 1) > 0:
+        indice_livre = next(
+            (i for i, slot in enumerate(self.mochila) if slot is None),
+            None,
+        )
+        if indice_livre is None:
             return False
+        self.mochila[indice_livre] = [id_item, 1]
         self.equipado[chave_slot] = None
         return True
 
@@ -279,8 +358,13 @@ class Inventario:
         total = {}
         for id_item in self.equipado.values():
             if id_item:
-                for chave, valor in ITENS[id_item]["bonus"].items():
+                item = ITENS[id_item]
+                for chave, valor in item["bonus"].items():
                     total[chave] = total.get(chave, 0) + valor
+                for efeito in item["efeitos_condicionais"]:
+                    if self.tem(efeito["requer_item"], efeito["quantidade"]):
+                        for chave, valor in efeito["bonus"].items():
+                            total[chave] = total.get(chave, 0) + valor
         return total
 
     def bonus(self, chave):
@@ -332,6 +416,9 @@ class Inventario:
     def _avisar(self, texto):
         self.mensagem = texto
         self.mensagem_ate = pygame.time.get_ticks() + 1800
+
+    def avisar(self, texto):
+        self._avisar(texto)
 
     # ------------------------------------------------------------------
     # LAYOUT
@@ -506,6 +593,10 @@ class Inventario:
 
         for chave_bonus, valor in item["bonus"].items():
             linhas.append((self.f_tt.render(formatar_bonus(chave_bonus, valor), True, (120, 220, 150)), 2))
+
+        for efeito in item["efeitos_condicionais"]:
+            for linha in quebrar_texto(formatar_efeito_condicional(efeito), self.f_tt, largura_texto):
+                linhas.append((self.f_tt.render(linha, True, (120, 220, 150)), 2))
 
         if dica:
             linhas.append((self.f_tt.render(dica, True, DOURADO), 0))
