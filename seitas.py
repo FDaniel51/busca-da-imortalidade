@@ -38,6 +38,8 @@ NOMES_BONUS = {
     "qi_pct":           ("Qi total", True),
     "qi_segundo_pct":   ("Qi por segundo", True),
     "custo_refino_pct": ("Custo de refino", True),
+    "custo_giro_talento_pct": ("Custo de giro de talento", True),
+    "custo_rocha_pct":  ("Custo em contribuição por rocha", True),
     "sorte_pct":        ("Sorte", True),
 }
 
@@ -56,13 +58,13 @@ SEITAS = [
      "resumo": "Espadachins que treinam em picos cobertos de névoa.",
      "descricao": "Nos penhascos mais íngremes do Monte Hua, seus discípulos aprendem que a "
                   "espada mais afiada é a que sabe esperar o momento certo.",
-     "bonus": {"custo_refino_pct": -5}},
+     "bonus": {"custo_refino_pct": -10}},
     {"id": "wudang", "nome": "Seita Wudang", "chines": "武当派", "pinyin": "Wǔdāng Pài",
      "lado": "ortodoxo",
      "resumo": "Mestres taoístas da harmonia entre Yin e Yang.",
      "descricao": "Seguidores do Dao, os mestres de Wudang acreditam que a suavidade vence a "
                   "dureza. Seu Qi flui como a água, sem pressa e sem fim.",
-     "bonus": {"qi_segundo_pct": 5}},
+     "bonus": {"qi_segundo": 2}},
 
     # ---------------- NÃO ORTODOXO ----------------
     {"id": "floresta_verde", "nome": "Floresta Verde", "chines": "绿林", "pinyin": "Lǜlín",
@@ -70,19 +72,19 @@ SEITAS = [
      "resumo": "Bandos livres de foras-da-lei que seguem o próprio código.",
      "descricao": "Escondidos entre as árvores, estes andarilhos não devem lealdade a trono "
                   "nem a templo. Confiam na astúcia, no acaso e uns nos outros.",
-     "bonus": {"sorte_pct": 6}},
+     "bonus": {"sorte_pct": 25}},
     {"id": "cla_tang", "nome": "Clã Tang", "chines": "唐门", "pinyin": "Táng Mén",
      "lado": "nao_ortodoxo",
      "resumo": "Família mestra em venenos e armas ocultas.",
      "descricao": "Poucos viram um Tang lutando, e menos ainda sobreviveram para contar. "
                   "Seus segredos passam de pai para filho e jamais saem da família.",
-     "bonus": {"qi_pct": 3}},
+     "bonus": {"custo_giro_talento_pct": -15}},
     {"id": "pavilhao_sombras", "nome": "Pavilhão das Sombras", "chines": "暗影阁", "pinyin": "Ànyǐng Gé",
      "lado": "nao_ortodoxo",
      "resumo": "Rede de assassinos e espiões que vendem segredos.",
      "descricao": "Ninguém sabe onde fica o pavilhão, mas todos sabem que ele sabe de tudo. "
                   "Quem paga o preço certo recebe a informação, ou a lâmina.",
-     "bonus": {"sorte_pct": 4, "qi_clique": 1}},
+     "bonus": {"sorte_pct": 15, "qi_clique": 1}},
 
     # ---------------- DEMONÍACO ----------------
     {"id": "demonio_celestial", "nome": "Culto do Demônio Celestial", "chines": "天魔教", "pinyin": "Tiānmó Jiào",
@@ -90,19 +92,19 @@ SEITAS = [
      "resumo": "Fiéis do poder absoluto, que desafiam o Céu.",
      "descricao": "Para o culto, o Céu é apenas uma jaula. Seus fiéis buscam um poder sem "
                   "limites e rejeitam qualquer lei que tente contê-los.",
-     "bonus": {"qi_pct": 6}},
+     "bonus": {"qi_pct": 4}},
     {"id": "seita_sangue", "nome": "Seita do Sangue", "chines": "血宗", "pinyin": "Xuè Zōng",
      "lado": "demoniaco",
      "resumo": "Cultivam a força através do sangue e do sacrifício.",
      "descricao": "Cada ferida aberta é uma porta, e cada sacrifício, uma chave. A seita "
                   "ensina que só quem sangra por poder o merece de verdade.",
-     "bonus": {"qi_clique": 3}},
+     "bonus": {"custo_rocha_pct": -15}},
     {"id": "sol_e_lua", "nome": "Culto do Sol e da Lua", "chines": "日月神教", "pinyin": "Rìyuè Shénjiào",
      "lado": "demoniaco",
      "resumo": "Culto místico dividido entre a luz e a escuridão.",
      "descricao": "Entre o brilho do dia e o silêncio da noite, seus devotos encontram um "
                   "poder duplo. Dizem que o culto nunca dorme, apenas troca de rosto.",
-     "bonus": {"qi_segundo_pct": 7}},
+     "bonus": {"qi_segundo_pct": 6}},
 ]
 
 
@@ -139,7 +141,9 @@ class AbaSeitas:
         self.area = area
         self.ao_mudar = ao_mudar
         self.seita_atual = None        # id da seita em que o jogador entrou
+        self.seita_desde_ms = None
         self.selecionada = None        # id da carta clicada (mostra os detalhes)
+        self.lados_bloqueados = set()
 
         self.lados = {l["id"]: l for l in LADOS}
         self.seitas = {s["id"]: s for s in SEITAS}
@@ -169,26 +173,52 @@ class AbaSeitas:
     # ------------------------------------------------------------------
     def entrar(self, id_seita):
         """Entra (ou troca para) uma seita. Devolve False se o id não existe."""
-        if id_seita not in self.seitas:
+        if id_seita not in self.seitas or self.eh_bloqueada(id_seita):
             return False
         antiga = self.seita_atual
         self.seita_atual = id_seita
+        if antiga != id_seita:
+            self.seita_desde_ms = pygame.time.get_ticks()
         if self.ao_mudar and antiga != id_seita:
             self.ao_mudar(antiga, id_seita)
+        return True
+
+    def eh_bloqueada(self, id_seita):
+        seita = self.seitas.get(id_seita)
+        return seita is not None and seita["lado"] in self.lados_bloqueados
+
+    def bloquear_lado(self, lado):
+        if lado not in self.lados:
+            return False
+        self.lados_bloqueados.add(lado)
+        if self.seita_atual and self.seitas[self.seita_atual]["lado"] == lado:
+            self.sair()
         return True
 
     def sair(self):
         """Deixa a seita atual."""
         antiga = self.seita_atual
         self.seita_atual = None
+        self.seita_desde_ms = None
         if self.ao_mudar and antiga is not None:
             self.ao_mudar(antiga, None)
+
+    def tempo_membro_ms(self):
+        if self.seita_atual is None or self.seita_desde_ms is None:
+            return 0
+        return max(0, pygame.time.get_ticks() - self.seita_desde_ms)
 
     def bonus_total(self):
         """Bônus da seita atual. Ex.: {"qi_clique": 2}. Vazio se não houver seita."""
         if self.seita_atual is None:
             return {}
-        return dict(self.seitas[self.seita_atual]["bonus"])
+        bonus = dict(self.seitas[self.seita_atual]["bonus"])
+        if (
+            self.seita_atual == "monte_hua"
+            and self.tempo_membro_ms() < 5 * 60 * 1000
+        ):
+            bonus.pop("custo_refino_pct", None)
+        return bonus
 
     def bonus(self, chave):
         """Bônus de um tipo (0 se a seita atual não der esse bônus)."""
@@ -196,11 +226,25 @@ class AbaSeitas:
 
     def para_dict(self):
         """Estado em formato simples, pronto para salvar em JSON."""
-        return {"seita_atual": self.seita_atual}
+        return {
+            "seita_atual": self.seita_atual,
+            "lados_bloqueados": sorted(self.lados_bloqueados),
+            "tempo_membro_ms": self.tempo_membro_ms(),
+        }
 
     def carregar_dict(self, dados):
         atual = dados.get("seita_atual")
-        self.seita_atual = atual if atual in self.seitas else None
+        self.lados_bloqueados = {
+            lado for lado in dados.get("lados_bloqueados", []) if lado in self.lados
+        }
+        self.seita_atual = (
+            atual if atual in self.seitas and not self.eh_bloqueada(atual) else None
+        )
+        if self.seita_atual is None:
+            self.seita_desde_ms = None
+        else:
+            tempo_membro_ms = max(0, int(dados.get("tempo_membro_ms", 0)))
+            self.seita_desde_ms = pygame.time.get_ticks() - tempo_membro_ms
 
     # ------------------------------------------------------------------
     # EVENTOS
@@ -306,9 +350,13 @@ class AbaSeitas:
         sup.blit(rotulo, (r.width - 20 - 250, 16))
         y = 40
         for chave, valor in seita["bonus"].items():
-            img = self.f_bonus.render(formatar_bonus(chave, valor), True, COR_BONUS)
-            sup.blit(img, (r.width - 20 - 250, y))
-            y += 22
+            descricao = formatar_bonus(chave, valor)
+            if seita["id"] == "monte_hua" and chave == "custo_refino_pct":
+                descricao += " (após 5 min)"
+            for linha in quebrar_texto(descricao, self.f_bonus, 250):
+                img = self.f_bonus.render(linha, True, COR_BONUS)
+                sup.blit(img, (r.width - 20 - 250, y))
+                y += 22
         return sup
 
     def _criar_selo(self, texto):
@@ -344,6 +392,12 @@ class AbaSeitas:
             id_seita = s["id"]
             rect = self.rects_cartas[id_seita]
             tela.blit(self.cartas[id_seita], rect.topleft)
+            if self.eh_bloqueada(id_seita):
+                bloqueio = pygame.Surface(rect.size, pygame.SRCALPHA)
+                bloqueio.fill((20, 16, 12, 175))
+                tela.blit(bloqueio, rect.topleft)
+                texto = self.f_card_nome.render("Bloqueada", True, CLARINHO)
+                tela.blit(texto, texto.get_rect(center=rect.center))
 
             selecionada = id_seita == self.selecionada
             em_cima = rect.collidepoint(mouse)
@@ -374,14 +428,18 @@ class AbaSeitas:
             self._desenhar_botao(tela, mouse)
 
     def _desenhar_botao(self, tela, mouse):
-        if self.seita_atual == self.selecionada:
+        bloqueada = self.eh_bloqueada(self.selecionada)
+        if bloqueada:
+            texto = "Seita bloqueada"
+        elif self.seita_atual == self.selecionada:
             texto = "Deixar a seita"
         elif self.seita_atual is None:
             texto = "Entrar na seita"
         else:
             texto = "Trocar para esta seita"
-        em_cima = self.rect_botao.collidepoint(mouse)
-        pygame.draw.rect(tela, pygame.Color("#EBDDB2") if em_cima else CLARINHO, self.rect_botao, border_radius=8)
+        em_cima = self.rect_botao.collidepoint(mouse) and not bloqueada
+        cor_fundo = (150, 143, 130) if bloqueada else (pygame.Color("#EBDDB2") if em_cima else CLARINHO)
+        pygame.draw.rect(tela, cor_fundo, self.rect_botao, border_radius=8)
         pygame.draw.rect(tela, DOURADO, self.rect_botao, 3, border_radius=8)
         img = self.f_botao.render(texto, True, MARROM)
         tela.blit(img, img.get_rect(center=self.rect_botao.center))

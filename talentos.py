@@ -31,9 +31,13 @@ TALENTOS = [
 ]
 
 
-def sortear_talento():
+def sortear_talento(bonus_sorte_pct=0):
     """Sorteia primeiro a raridade (pelo peso) e depois o talento e a porcentagem."""
-    raridade = random.choices(list(RARIDADES), weights=[r["peso"] for r in RARIDADES.values()])[0]
+    pesos = [
+        raridade["peso"] * (1 + indice * bonus_sorte_pct / 100)
+        for indice, raridade in enumerate(RARIDADES.values())
+    ]
+    raridade = random.choices(list(RARIDADES), weights=pesos)[0]
     talento = random.choice([t for t in TALENTOS if t["raridade"] == raridade])
     minimo, maximo = talento["bonus"]
     percentual = round(random.uniform(minimo, maximo), 1)
@@ -144,12 +148,12 @@ class RoletaTalentos:
         return indice * passo + LARGURA_CARTA / 2 - self.area.width / 2 + folga
 
     # ---------- ação ----------
-    def girar(self):
+    def girar(self, bonus_sorte_pct=0):
         """Inicia um giro. Devolve False se já estiver girando."""
         if self.girando:
             return False
 
-        talento, percentual = sortear_talento()
+        talento, percentual = sortear_talento(bonus_sorte_pct)
 
         # nova fita: mantém as cartas visíveis agora (sem pulo) e sorteia o resto
         c = self.indice_centro
