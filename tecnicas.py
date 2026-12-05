@@ -1,32 +1,32 @@
 TECNICAS = {
-            'qi_ambiente': {'custo': 50,
+            'qi_ambiente': {'custo': 10,
                             'ganho_por_nivel': 1,
                             'nome': 'Qi Ambiente'},
-            'fundacao': {'custo': 200,
+            'fundacao': {'custo': 80,
                          'ganho_por_nivel': 8,
                          'nome':'Fundação'},
             'concentrar_respiracao': {
-                'custo': 1000,
+                'custo': 800,
                 'ganho_por_nivel': 32,
                 'nome': 'Concentrar Respiração'
             },
             'absorcao_de_qi': {
-                'custo': 2200,
-                'ganho_por_nivel': 98,
+                'custo': 5000,
+                'ganho_por_nivel': 100,
                 'nome': 'Absorção de Qi'
             },
             'circulacao_de_qi': {
-                'custo': 11000,
+                'custo': 35000,
                 'ganho_por_nivel':450,
                 'nome': 'Circulação de Qi'
             },
             'expandir_meridianos': {
-                'custo': 99000,
-                'ganho_por_nivel': 1400,
+                'custo': 180000,
+                'ganho_por_nivel': 1500,
                 'nome':'Expandir Meridianos'
             },
             'cultivar_odantian': {
-                'custo':850000,
+                'custo':1000000,
                 'ganho_por_nivel': 5000,
                 'nome': 'Cultivar Odantian'
             }
