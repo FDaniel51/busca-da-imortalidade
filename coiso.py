@@ -7,6 +7,8 @@ from talentos import RoletaTalentos
 from inventario import Inventario
 from seitas import AbaSeitas
 from missoes import AbaMissoes
+from renascimento import AbaRenascimento, criar_cutscene_final
+from menu import MenuPrincipal
 
 pygame.init()
 tela = pygame.display.set_mode((1920, 1080), pygame.SCALED | pygame.FULLSCREEN)
@@ -61,6 +63,7 @@ botao_absorcao_de_qi = Botao(835, 510, 150, 60, 'Comprar', fonte_chique_botao, '
 botao_circulacao_de_qi = Botao(835, 618, 150, 60, 'Comprar', fonte_chique_botao, 'circulacao_de_qi')
 botao_expandir_meridianos = Botao(835, 726, 150, 60, 'Comprar', fonte_chique_botao, 'expandir_meridianos')
 botao_cultivar_odantian = Botao(835, 834, 150, 60, 'Comprar', fonte_chique_botao, 'cultivar_odantian')
+menu_principal = MenuPrincipal((LARGURA, ALTURA))
 
 # -------------
 # textos
@@ -126,6 +129,11 @@ expandir_meridianos = pygame.image.load('imagens/ExpansaoDeMeridianos.png')
 expandir_meridianos = pygame.transform.scale(expandir_meridianos, (60, 60))
 cultivar_odantian = pygame.image.load('imagens/CultivarOdantian.png')
 cultivar_odantian = pygame.transform.scale(cultivar_odantian, (60, 60))
+centro = (LARGURA // 2, ALTURA // 2)
+#coisa do renascimento
+aba_renascimento = AbaRenascimento(pygame.Rect(400, 140, 1200, 800))
+cutscene_final, duracao_final = criar_cutscene_final(centro)
+inicio_final = 0
 # musica de fundo
 pygame.mixer.music.load("musicas/menu.mp3")
 pygame.mixer.music.set_volume(0.5)
@@ -134,7 +142,6 @@ pygame.mixer.music.play(-1)
 rodando = True
 estado_de_jogo = 'menu'
 tab_jogo = 'templo'
-centro = (LARGURA // 2, ALTURA // 2)
 inicio = 0
 # cores
 MARROM = pygame.Color("#4B261C")
@@ -189,6 +196,13 @@ while rodando:
     for evento in pygame.event.get():
         if evento.type == pygame.QUIT:
             rodando = False
+        elif estado_de_jogo == 'menu':
+            acao = menu_principal.tratar_evento(evento)
+            if acao == 'iniciar':
+                estado_de_jogo = 'cutscene'
+                inicio = pygame.time.get_ticks()
+            elif acao == 'sair':
+                rodando = False
         elif evento.type == pygame.MOUSEBUTTONDOWN and evento.button == 1:
             # verifica se apertou com o botao esquerdo do mouse
             if estado_de_jogo == 'menu' and botao_iniciar.foi_clicado(evento):
@@ -246,15 +260,18 @@ while rodando:
                 elif tab_jogo =='missoes':
                     aba_missoes.tratar_evento(evento)
 
+                elif tab_jogo =='renascimento':
+                    if aba_renascimento.tratar_evento(evento):
+                        estado_de_jogo = 'cutscene_final'
+                        inicio_final = pygame.time.get_ticks()
+
 
         elif evento.type == pygame.KEYDOWN and evento.key == pygame.K_ESCAPE and estado_de_jogo == 'cutscene':
             estado_de_jogo = 'jogo'
     # Desenho
     tela.blit(fundomenu, (0, 0))
     if estado_de_jogo == 'menu':
-        # mostra o menu
-        botao_iniciar.desenhar(tela)
-        tela.blit(titulo, (x_titulo, y_titulo))
+        menu_principal.desenhar(tela)
     # essa é a parte da cutscene
     elif estado_de_jogo == 'cutscene':
         tela.fill((0, 0, 0))
@@ -290,6 +307,8 @@ while rodando:
         elif tab_jogo == 'talento':
             tela.blit(fundotemplo, (0, 0))
         elif tab_jogo == 'inventario':
+            tela.blit(fundotemplo, (0, 0))
+        elif tab_jogo == 'renascimento':
             tela.blit(fundotemplo, (0, 0))
         tela.blit(barra_lateral, (20, 140))
         for botao in (
@@ -459,6 +478,21 @@ while rodando:
         if tab_jogo == 'inventario':
             criar_borda(tela, 400, 140, 1200, 800)
             inventario.desenhar(tela)
+
+        if tab_jogo == 'renascimento':
+            criar_borda(tela, 400, 140, 1200, 800)
+            aba_renascimento.desenhar(tela)
+
+    elif estado_de_jogo == 'cutscene_final':
+        tela.fill((0, 0, 0))
+        passou_final = pygame.time.get_ticks() - inicio_final
+        for item in cutscene_final:
+            item.colocar(tela, passou_final)
+        if passou_final >= duracao_final:
+            estado_de_jogo = 'menu'
+            tab_jogo = 'templo'
+
+
 
     pygame.display.flip()  # fica recarregando o frame
 pygame.quit()
